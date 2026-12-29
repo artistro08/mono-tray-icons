@@ -1,6 +1,6 @@
 # Mono Tray Icons
 
-Makes the colorful app icons next to your Windows clock black or white, so they all match.
+Makes the colorful app icons next to your Windows clock black or white.
 
 - Icons that are already black and white stay as they are.
 - If an app comes with its own black and white icon, that one is used.
