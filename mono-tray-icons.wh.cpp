@@ -1,10 +1,10 @@
 // ==WindhawkMod==
 // @id              mono-tray-icons
 // @name            Mono Tray Icons
-// @description     Turns colored tray icons into clean black or white ones, using the app's own mono icon when it has one
+// @description     Makes the app icons in your tray black or white
 // @version         1.0.0
-// @author          Devin Green
-// @github          https://github.com/Artistro08
+// @author          Artistro08
+// @github          https://github.com/artistro08
 // @include         explorer.exe
 // @architecture    x86-64
 // @compilerOptions -lcomctl32 -lgdi32 -lshell32 -luser32 -ladvapi32
@@ -14,33 +14,14 @@
 /*
 # Mono Tray Icons
 
-Makes the app icons in your tray black or white, to match the Windows icons
-next to them.
+Makes the colorful app icons next to your Windows clock black or white.
 
-## How it works
+![Tray icons before and after](https://raw.githubusercontent.com/artistro08/mono-tray-icons/main/screenshot.png)
 
-For every tray icon, the mod goes down this list and stops at the first match:
-
-1. **Already black and white?** It's left alone.
-2. **Does the app's .exe contain a mono version of this icon?** That one is used.
-3. **Neither?** A mono version is made from the colored icon. The shape stays
-   solid and the details inside it are cut out, so logos stay readable.
-
-Notification dots and warning badges keep their color, with a small gap around
-them so they stand out. You can make them mono too in the settings. An icon with a badge is always made from the live icon, so the
-badge never goes missing.
-
-## Good to know
-
-- The mod only runs inside Explorer. Nothing is loaded into your other apps.
-- Icons follow the taskbar's light or dark mode.
-- Disabling the mod brings the original icons back.
-- When you turn the mod on, apps are asked to send their icons again. A few apps
-  ignore that and stay colored until they update their icon or are restarted.
-- Only the .exe is searched. Apps that keep their icons in separate files get a
-  generated icon.
-- If an app only changes the color of its icon to tell you something, and you
-  need to see that color, add it to the excluded apps.
+- Icons that are already black and white stay as they are.
+- If an app comes with its own black and white icon, that one is used.
+- Notification dots and warning badges keep their color.
+- Icons switch between black and white to suit a light or dark taskbar.
 */
 // ==/WindhawkModReadme==
 
@@ -733,6 +714,11 @@ MonoIcon BuildMonoIcon(const Image& image) {
 
 /// The original provides the parts that keep their own look: a body that's already mono and, if wanted, the badge
 Image ColorizeMonoIcon(const MonoIcon& icon, const Image& original, bool isBlack, bool keepBadgeColor) {
+    if (icon.isMonoBody) {
+        // The badge matches the body, which keeps its own shade
+        isBlack = Median(CollectLumas(original, [&](int x, int y) { return !IsSet(icon.badge, x, y); }), 1) < 0.5f;
+    }
+
     const DWORD color = isBlack ? 0x000000 : 0xFFFFFF;
     Image result(icon.opacity.width, icon.opacity.height);
 
@@ -1188,10 +1174,20 @@ void ResendIcon(const TrackedIcon& tracked) {
     Shell_NotifyIconW(NIM_MODIFY, &data);
 }
 
-void RefreshIcons() {
+template <typename Filter>
+void RefreshIcons(Filter isIncluded) {
     // Resending an icon changes g_trackedIcons
     const std::vector<TrackedIcon> icons = g_trackedIcons;
-    std::ranges::for_each(icons, ResendIcon);
+
+    for (const TrackedIcon& icon : icons) {
+        if (isIncluded(icon)) {
+            ResendIcon(icon);
+        }
+    }
+}
+
+void RefreshIcons() {
+    RefreshIcons([](const TrackedIcon&) { return true; });
 }
 
 void ApplySearchResults() {
@@ -1203,12 +1199,12 @@ void ApplySearchResults() {
     }
 
     for (ExeSearchResult& result : results) {
-        g_exeIcons[std::move(result.search)] = std::move(result.icons);
+        g_exeIcons[result.search] = std::move(result.icons);
     }
 
-    if (!results.empty()) {
-        RefreshIcons();
-    }
+    RefreshIcons([&](const TrackedIcon& icon) {
+        return std::ranges::any_of(results, [&](const ExeSearchResult& result) { return result.search.exePath == icon.exePath; });
+    });
 }
 
 // =========================================================================
